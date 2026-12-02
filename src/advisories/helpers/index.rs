@@ -9,7 +9,7 @@ pub struct YankMap {
 }
 
 impl YankMap {
-    fn build(krate: &str, entry: tame_index::index::IndexEntry<'_, '_>) -> Entry {
+    fn build(entry: tame_index::index::IndexEntry<'_, '_>) -> Entry {
         let i = match entry.iter() {
             Ok(i) => i,
             Err(err) => {
@@ -24,6 +24,7 @@ impl YankMap {
         };
 
         let mut inner = Vec::new();
+        let mut error = None;
 
         for item in i {
             // This failing would indicate that there is an invalid semver, which theoretically is impossible, but if it
@@ -31,9 +32,15 @@ impl YankMap {
             match item.yanked() {
                 Ok(item) => inner.push(item),
                 Err(err) => {
-                    panic!("failed to parse yank status for crate {krate}: {err}");
+                    error = Some(err);
                 }
             }
+        }
+
+        if let Some(err) = error
+            && inner.is_empty()
+        {
+            return Entry::Error(format!("failed to parse a single yank status: {err:#}"));
         }
 
         inner.sort_by(|a, b| a.0.cmp(&b.0));
@@ -143,7 +150,7 @@ impl<'k> Indices<'k> {
                                     .map_err(|e: tame_index::Error| e.to_string())?,
                                 &cargo_package_lock,
                             ) {
-                                Ok(Some(ie)) => YankMap::build(name, ie),
+                                Ok(Some(ie)) => YankMap::build(ie),
                                 Ok(None) => Entry::Error(
                                     "unable to locate index entry for crate".to_owned(),
                                 ),

@@ -550,6 +550,64 @@ fn detects_yanked() {
         .build(cmd, krates::NoneFilter)
         .unwrap();
 
+    // Intentionally corrupt the cache entries in at least one known annoying way https://github.com/EmbarkStudios/tame-index/issues/129
+    let (root, _) = tame_index::IndexLocation::new(tame_index::IndexUrl::CratesIoSparse)
+        .with_root(Some(cargo_home.to_owned().try_into().unwrap()))
+        .into_parts()
+        .unwrap();
+
+    let cache = root.join(".cache");
+
+    let ic = tame_index::IndexCache::at_path(root);
+    let locked = tame_index::flock::FileLock::unlocked();
+
+    let mut yanked_versions = 0;
+
+    for entry in walkdir::WalkDir::new(cache) {
+        let entry = entry.unwrap();
+
+        if !entry.file_type().is_file() {
+            continue;
+        }
+
+        let path = entry.into_path();
+        let good = std::fs::read(&path).unwrap();
+
+        let mut bad = Vec::with_capacity(good.len() + 128);
+        for chunk in tame_index::utils::split(&good, 0) {
+            bad.extend_from_slice(chunk);
+
+            if matches!(chunk.last(), Some(b'}')) {
+                bad.push(b'\r');
+            }
+
+            bad.push(0);
+        }
+
+        std::fs::write(&path, &bad).unwrap();
+
+        let entry = ic
+            .cached_krate(
+                path.file_name()
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .try_into()
+                    .unwrap(),
+                &locked,
+            )
+            .unwrap()
+            .unwrap();
+
+        yanked_versions += entry
+            .iter()
+            .unwrap()
+            .filter_map(|vs| vs.yanked().unwrap().1.then_some(()))
+            .count();
+    }
+
+    assert_eq!(yanked_versions, 2, "failed to corrupt cache entries");
+
     let indices = advisories::Indices::load(&krates, cargo_home.to_owned().try_into().unwrap());
     let dbs = advisories::DbSet {
         dbs: Vec::new(),
