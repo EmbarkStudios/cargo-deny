@@ -143,7 +143,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-deny"
-version = "0.22.2"
+version = "0.22.3"
 dependencies = [
  "anyhow",
  "bitvec",
