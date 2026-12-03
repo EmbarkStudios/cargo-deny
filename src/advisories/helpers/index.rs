@@ -27,11 +27,10 @@ impl YankMap {
         let mut error = None;
 
         for item in i {
-            // This failing would indicate that there is an invalid semver, which theoretically is impossible, but if it
-            // does happen just skip it, as it should additionally be impossible to ask for that "version" from a valid lockfile
             match item.yanked() {
                 Ok(item) => inner.push(item),
                 Err(err) => {
+                    // Keep the last error and use it as the final error if we can't retrieve _any_ valid versions
                     error = Some(err);
                 }
             }
