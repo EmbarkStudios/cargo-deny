@@ -8,6 +8,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 <!-- next-header -->
 ## [Unreleased] - ReleaseDate
+### Fixed
+- [PR#942](https://github.com/EmbarkStudios/cargo-deny/pull/942) removed an intentional panic when failing to parse the yank status of a single version in the cached index entry for a package, errors are now propagated if cargo-deny was unable to deserialize at least 1 version. Also updated `tame-index` to hopefully fix root cause of the particular error that spurred this change.
+
 ## [0.22.2] - 2026-11-27
 ### Fixed
 - [PR#929](https://github.com/EmbarkStudios/cargo-deny/pull/929) resolved [#935](https://github.com/EmbarkStudios/cargo-deny/issues/935) by performing additional validation when parsing `PackageSpec`.
