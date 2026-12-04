@@ -1,0 +1,70 @@
+---
+source: tests/advisories.rs
+expression: "advisories_by_kind(diags, \"yanked\")"
+---
+[
+  {
+    "fields": {
+      "code": "yanked",
+      "graphs": [
+        {
+          "Krate": {
+            "name": "bitflags",
+            "version": "1.3.0"
+          },
+          "parents": [
+            {
+              "Krate": {
+                "name": "yanked-updatable",
+                "version": "0.1.0"
+              }
+            }
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "column": 1,
+          "line": 1,
+          "message": "yanked version",
+          "span": "bitflags 1.3.0 registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "message": "detected yanked crate (try `cargo update -p bitflags`)",
+      "severity": "error"
+    },
+    "type": "diagnostic"
+  },
+  {
+    "fields": {
+      "code": "yanked",
+      "graphs": [
+        {
+          "Krate": {
+            "name": "strsim",
+            "version": "0.10.1"
+          },
+          "parents": [
+            {
+              "Krate": {
+                "name": "yanked-updatable",
+                "version": "0.1.0"
+              }
+            }
+          ]
+        }
+      ],
+      "labels": [
+        {
+          "column": 1,
+          "line": 2,
+          "message": "yanked version",
+          "span": "strsim 0.10.1 registry+https://github.com/rust-lang/crates.io-index"
+        }
+      ],
+      "message": "detected yanked crate (try `cargo update -p strsim`)",
+      "severity": "error"
+    },
+    "type": "diagnostic"
+  }
+]
