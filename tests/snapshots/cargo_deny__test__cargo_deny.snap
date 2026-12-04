@@ -93,7 +93,7 @@ Options:
       --exclude-unpublished
           Exclude unpublished workspace members from graph roots.
           
-          Workspace members are considered unpublished if they they are explicitly marked with `publish = false`.
+          Workspace members are considered unpublished if they are explicitly marked with `publish = false`.
           
           Note that the excluded workspace members are still used for the initial dependency resolution by cargo, which might affect the exact version of used dependencies.
 

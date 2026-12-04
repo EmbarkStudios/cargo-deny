@@ -128,7 +128,7 @@ impl GraphContext {
             Arg::new("locked").long("locked").help("Assert that `Cargo.lock` will remain unchanged.").action(clap::ArgAction::SetTrue),
             Arg::new("exclude-dev").long("exclude-dev").help("Exclude dev-dependencies for workspace crates.").action(clap::ArgAction::SetTrue),
             Arg::new("exclude-unpublished").long("exclude-unpublished").help("Exclude unpublished workspace members from graph roots.").long_help(
-                "Exclude unpublished workspace members from graph roots.\n\nWorkspace members are considered unpublished if they they are explicitly marked with `publish = false`.\n\nNote that the excluded workspace members are still used for the initial dependency resolution by cargo, which might affect the exact version of used dependencies.").action(clap::ArgAction::SetTrue),
+                "Exclude unpublished workspace members from graph roots.\n\nWorkspace members are considered unpublished if they are explicitly marked with `publish = false`.\n\nNote that the excluded workspace members are still used for the initial dependency resolution by cargo, which might affect the exact version of used dependencies.").action(clap::ArgAction::SetTrue),
         ])
     }
 

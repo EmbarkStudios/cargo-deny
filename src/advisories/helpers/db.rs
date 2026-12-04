@@ -327,7 +327,7 @@ impl DbEntry {
         #[allow(unsafe_code)]
         // SAFETY: we lock to at least prevent other cargo-deny processes from
         // mutating the files on disk, though of course other processes could,
-        // though the checkout directory is specific enough that that _shouldn't_
+        // though the checkout directory is specific enough that this _shouldn't_
         // be an issue in normal cases
         let (mmap, advisory) = unsafe {
             let mmap =

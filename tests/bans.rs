@@ -201,7 +201,7 @@ fn wildcard_workspace_dependency() {
         KrateGather::new("wildcards/workspace"),
         "wildcards = 'deny'",
     );
-    insta::assert_json_snapshot!(snapshot_name!("wildards.workspace"), diags);
+    insta::assert_json_snapshot!(snapshot_name!("wildcards.workspace"), diags);
 }
 
 /// Ensures that multiple versions are always deterministically sorted by
