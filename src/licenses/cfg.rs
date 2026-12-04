@@ -19,7 +19,7 @@ crate::simple_enum!(
     [
         /// The license must be both OSI Approved and FSF/Free Libre
         Both = "both",
-        /// The license can be be either OSI Approved or FSF/Free Libre
+        /// The license can be either OSI Approved or FSF/Free Libre
         Either = "either",
         /// The license must be OSI Approved
         Osi = "osi",

@@ -116,7 +116,7 @@ include-dependencies = true
     insta::assert_json_snapshot!(diags);
 }
 
-/// Verifies user provided builscript checksums are always validated correctly
+/// Verifies user provided build script checksums are always validated correctly
 #[test]
 fn detects_build_script_mismatch() {
     ci_ignore!();
