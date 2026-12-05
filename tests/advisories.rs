@@ -630,6 +630,56 @@ ignore = [
     }
 }
 
+/// Validates the hint when a yanked crate has a compatible upgrade or downgrade.
+#[test]
+fn yanked_update_hint() {
+    let td = temp_dir();
+    let cargo_home = td.path();
+
+    let mut cmd = krates::Cmd::new();
+    cmd.manifest_path("tests/test_data/yanked-updatable/Cargo.toml")
+        .lock_opts(krates::LockOptions {
+            frozen: false,
+            locked: true,
+            offline: false,
+        });
+
+    let mut cmd: krates::cm::MetadataCommand = cmd.into();
+    cmd.env("CARGO_HOME", cargo_home);
+
+    let krates: Krates = krates::Builder::new()
+        .build(cmd, krates::NoneFilter)
+        .unwrap();
+
+    let index = serde_json::to_string(&krates.workspace_root().join("index")).unwrap();
+    std::fs::write(
+        cargo_home.join("config.toml"),
+        format!("[source]\ncrates-io.replace-with = 'fixture'\nfixture.local-registry = {index}\n"),
+    )
+    .unwrap();
+    let indices = advisories::Indices::load(&krates, cargo_home.to_owned().try_into().unwrap());
+    let dbs = advisories::DbSet {
+        dbs: Vec::new(),
+        lock: None,
+    };
+    let cfg = tu::Config::new("yanked = 'deny'");
+
+    let diags =
+        tu::gather_diagnostics::<cfg::Config, _, _>(&krates, func_name!(), cfg, |ctx, tx| {
+            advisories::check(
+                ctx,
+                &dbs,
+                Option::<advisories::NoneReporter>::None,
+                SA::No,
+                Some(indices),
+                tx,
+                DATE,
+            );
+        });
+
+    insta::assert_json_snapshot!(advisories_by_kind(diags, "yanked"));
+}
+
 /// Validates that if we fail to load 1 or more indices, all the crates sourced
 /// to that index will emit an diagnostic that they can't be checked
 #[test]
