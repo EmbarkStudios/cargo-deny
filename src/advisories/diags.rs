@@ -457,6 +457,8 @@ impl<'ctx> crate::CheckCtx<'ctx, super::cfg::ValidConfig> {
         let mut pack = Pack::with_kid(Check::Advisories, krate.id.clone());
 
         let mut notes = Vec::new();
+        // The highest non-yanked version that all of the direct dependents accept
+        let mut target = None;
 
         if let Some(versions) = indices.and_then(|i| i.versions(krate))
             && let Some(ksrc) = &krate.source
@@ -515,12 +517,39 @@ impl<'ctx> crate::CheckCtx<'ctx, super::cfg::ValidConfig> {
                         notes.push(s);
                     }
                 }
+            } else {
+                let reqs: smallvec::SmallVec<[_; 4]> = direct_dependents
+                    .iter()
+                    .flat_map(|dd| &dd.krate.deps)
+                    .filter(|dep| {
+                        dep.name == krate.name
+                            && dep.req.matches(&krate.version)
+                            && dep.source.as_ref().is_some_and(|src| ksrc.matches_raw(src))
+                    })
+                    .map(|dep| &dep.req)
+                    .collect();
+
+                // With nothing to go by, any version would qualify
+                if !reqs.is_empty() {
+                    target = versions
+                        .iter()
+                        .filter(|(version, yanked)| {
+                            !yanked && reqs.iter().all(|req| req.matches(version))
+                        })
+                        .map(|(version, _)| version)
+                        .max();
+                }
             }
         }
 
         pack.push(diag(
             Diagnostic::new(self.cfg.yanked.value.into())
-                .with_message(if notes.is_empty() {
+                .with_message(if let Some(target) = target {
+                    format!(
+                        "detected yanked crate (try `cargo update -p {}@{} --precise {target}`)",
+                        krate.name, krate.version
+                    )
+                } else if notes.is_empty() {
                     format!(
                         "detected yanked crate (try `cargo update -p {}`)",
                         krate.name
