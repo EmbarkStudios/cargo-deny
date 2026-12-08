@@ -1,6 +1,6 @@
 # The `fetch` command
 
-Fetches remote datat that may be used by the `check` and/or `list` subcommands.
+Fetches remote data that may be used by the `check` and/or `list` subcommands.
 
 ## Args
 

@@ -89,7 +89,7 @@ One or more platforms to filter crates with. If a dependency is target specific,
 
 If set, exclude unpublished workspace members from graph roots.
 
-Workspace members are considered unpublished if they they are explicitly marked with `publish = false`. Note that the excluded workspace members are still used for the initial dependency resolution by cargo, which might affect the exact version of used dependencies.
+Workspace members are considered unpublished if they are explicitly marked with `publish = false`. Note that the excluded workspace members are still used for the initial dependency resolution by cargo, which might affect the exact version of used dependencies.
 
 ### [`--locked`](https://doc.rust-lang.org/cargo/commands/cargo-fetch.html#option-cargo-fetch---locked)
 

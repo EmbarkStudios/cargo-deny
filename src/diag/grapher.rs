@@ -163,7 +163,7 @@ impl<'a> InclusionGrapher<'a> {
             ));
         } else {
             // If we're not adding features we need to walk up any feature edges
-            // until we reach an actual crate dependenc
+            // until we reach an actual crate dependency
 
             node_parents.extend(
                 self.krates
