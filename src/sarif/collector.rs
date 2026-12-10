@@ -51,12 +51,20 @@ impl SarifCollector {
                 return;
             }
 
-            let locations = diag
+            let mut locations: Vec<Location> = diag
                 .diag
                 .labels
                 .iter()
                 .filter_map(|label| files.sarif_location(label).ok())
                 .collect();
+
+            // GitHub code scanning matches locations against repo files, so
+            // URIs must be relative to the workspace root, not absolute
+            // machine-local paths (see issue #946).
+            for loc in &mut locations {
+                let uri = &mut loc.physical_location.artifact_location.uri;
+                *uri = relativize_uri(&self.workspace_root, uri);
+            }
 
             let (message, advisory_id) = match diag.advisory {
                 None | Some(diag::SerializedAdvisory::Json(_)) => {
@@ -182,14 +190,11 @@ impl SarifCollector {
                 // reference Cargo.lock which is filtered out), add a fallback location
                 // pointing to the workspace Cargo.toml since that's where dependencies are declared.
                 let locations = if diag.locations.is_empty() {
-                    let fallback_uri = if self.workspace_root.is_empty() {
-                        "Cargo.toml".to_string()
-                    } else {
-                        format!("{}/Cargo.toml", self.workspace_root)
-                    };
                     vec![Location {
                         physical_location: PhysicalLocation {
-                            artifact_location: ArtifactLocation { uri: fallback_uri },
+                            artifact_location: ArtifactLocation {
+                                uri: "Cargo.toml".to_string(),
+                            },
                             region: Region {
                                 start_line: 1,
                                 byte_offset: 0,
@@ -225,6 +230,30 @@ impl SarifCollector {
             }],
         }
     }
+}
+
+/// Makes `uri` relative to `workspace_root` when it lies under it.
+///
+/// Paths outside the workspace root (e.g. registry crate manifests) and
+/// already-relative paths are returned unchanged: GitHub only matches
+/// in-repo files, and there is no repo-relative form for external paths.
+fn relativize_uri(workspace_root: &str, uri: &str) -> String {
+    let root = workspace_root.trim_end_matches('/');
+    if root.is_empty() {
+        return uri.to_owned();
+    }
+
+    if let Some(rel) = uri.strip_prefix(root) {
+        // Require a path-separator boundary so `/ws2/file` does not
+        // relativize against a workspace root of `/ws`.
+        if let Some(rel) = rel.strip_prefix('/')
+            && !rel.is_empty()
+        {
+            return rel.to_owned();
+        }
+    }
+
+    uri.to_owned()
 }
 
 #[inline]

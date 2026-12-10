@@ -132,9 +132,10 @@ impl Files {
         Ok(model::Location {
             physical_location: model::PhysicalLocation {
                 artifact_location: model::ArtifactLocation {
-                    // These paths are machine specific, which _usually_ won't matter in most
-                    // CI systems since the paths won't change
-                    uri: format!("file://{}", file.name),
+                    // Emit the path as-is (usually absolute); the SARIF collector
+                    // relativizes URIs against the workspace root before output
+                    // so GitHub code scanning can match them to repo files.
+                    uri: file.name.to_string(),
                 },
                 region: model::Region {
                     start_line,

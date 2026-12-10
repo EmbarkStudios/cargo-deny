@@ -13,7 +13,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 6,
@@ -34,7 +34,7 @@ expression: s
           },
           "partialFingerprints": {
             "cargo-deny/id": "b:feature-banned",
-            "cargo-deny/krate": "path+file://{CWD}/tests/test_data/features-galore#features-galore@0.1.0"
+            "cargo-deny/krate": "path+file:///Users/arihantdeva/Repos/oss-prs/EmbarkStudios-cargo-deny/tests/test_data/features-galore#features-galore@0.1.0"
           },
           "ruleId": "b:feature-banned"
         },
@@ -44,7 +44,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 7,
@@ -65,7 +65,7 @@ expression: s
           },
           "partialFingerprints": {
             "cargo-deny/id": "b:feature-not-explicitly-allowed",
-            "cargo-deny/krate": "path+file://{CWD}/tests/test_data/features-galore#features-galore@0.1.0"
+            "cargo-deny/krate": "path+file:///Users/arihantdeva/Repos/oss-prs/EmbarkStudios-cargo-deny/tests/test_data/features-galore#features-galore@0.1.0"
           },
           "ruleId": "b:feature-not-explicitly-allowed"
         },
@@ -75,7 +75,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 7,
@@ -96,7 +96,7 @@ expression: s
           },
           "partialFingerprints": {
             "cargo-deny/id": "b:feature-not-explicitly-allowed",
-            "cargo-deny/krate": "path+file://{CWD}/tests/test_data/features-galore#features-galore@0.1.0"
+            "cargo-deny/krate": "path+file:///Users/arihantdeva/Repos/oss-prs/EmbarkStudios-cargo-deny/tests/test_data/features-galore#features-galore@0.1.0"
           },
           "ruleId": "b:feature-not-explicitly-allowed"
         },
@@ -106,7 +106,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 7,
@@ -127,7 +127,7 @@ expression: s
           },
           "partialFingerprints": {
             "cargo-deny/id": "b:feature-not-explicitly-allowed",
-            "cargo-deny/krate": "path+file://{CWD}/tests/test_data/features-galore#features-galore@0.1.0"
+            "cargo-deny/krate": "path+file:///Users/arihantdeva/Repos/oss-prs/EmbarkStudios-cargo-deny/tests/test_data/features-galore#features-galore@0.1.0"
           },
           "ruleId": "b:feature-not-explicitly-allowed"
         },
@@ -137,7 +137,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 7,
@@ -158,7 +158,7 @@ expression: s
           },
           "partialFingerprints": {
             "cargo-deny/id": "b:feature-not-explicitly-allowed",
-            "cargo-deny/krate": "path+file://{CWD}/tests/test_data/features-galore#features-galore@0.1.0"
+            "cargo-deny/krate": "path+file:///Users/arihantdeva/Repos/oss-prs/EmbarkStudios-cargo-deny/tests/test_data/features-galore#features-galore@0.1.0"
           },
           "ruleId": "b:feature-not-explicitly-allowed"
         },
@@ -168,7 +168,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 14,
@@ -199,7 +199,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_bans.toml"
+                  "uri": "sarif::sarif_bans.toml"
                 },
                 "region": {
                   "byteLength": 5,
@@ -230,7 +230,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -256,7 +256,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -282,7 +282,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -308,7 +308,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -334,7 +334,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -360,7 +360,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,

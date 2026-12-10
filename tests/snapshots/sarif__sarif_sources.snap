@@ -13,7 +13,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/sources/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -38,7 +38,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "file://sarif::sarif_sources.toml"
+                  "uri": "sarif::sarif_sources.toml"
                 },
                 "region": {
                   "byteLength": 9,
@@ -59,7 +59,7 @@ expression: s
           },
           "partialFingerprints": {
             "cargo-deny/id": "s:unmatched-organization",
-            "cargo-deny/loc": "file://sarif::sarif_sources.toml:134..143"
+            "cargo-deny/loc": "sarif::sarif_sources.toml:134..143"
           },
           "ruleId": "s:unmatched-organization"
         }

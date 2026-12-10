@@ -58,22 +58,21 @@ where
 
     let mut sl = sarif.expect("failed to gather Sarif results");
 
-    let root = cargo_deny::PathBuf::try_from(std::env::current_dir().unwrap()).unwrap();
+    // URIs are workspace-relative; no CWD redaction needed anymore.
 
     // I can't tell if insta's redaction matchers actually support nested structures
     // so rather than try and fail, just redact manually
     for res in &mut sl.runs[0].results {
         for loc in &mut res.locations {
             let uri = &mut loc.physical_location.artifact_location.uri;
-            // First try standard CWD replacement
-            *uri = uri.replace(root.as_str(), "{CWD}");
-
-            // Handle stale absolute paths from pre-computed test metadata (e.g., sarif_advisories)
-            // by normalizing any remaining absolute path containing known project subdirectories
+            // SARIF URIs are workspace-relative; a leading '/' can only
+            // come from paths outside the workspace (pre-computed test
+            // metadata, e.g. sarif_advisories), which we normalize to
+            // the repo-relative form they would have on disk.
             if uri.starts_with('/') {
                 for marker in ["/cargo-deny/examples/", "/cargo-deny/tests/"] {
                     if let Some(pos) = uri.find(marker) {
-                        *uri = format!("{{CWD}}{}", &uri[pos + "/cargo-deny".len()..]);
+                        *uri = uri[pos + "/cargo-deny".len() + 1..].to_owned();
                         break;
                     }
                 }
@@ -81,8 +80,16 @@ where
         }
 
         for fp in res.partial_fingerprints.values_mut() {
-            if fp.contains("file://") {
-                *fp = fp.replace(root.as_str(), "{CWD}");
+            // Fingerprints embed location URIs; normalize any remaining
+            // absolute prefix the same way as above.
+            if fp.starts_with('/') {
+                for marker in ["/cargo-deny/examples/", "/cargo-deny/tests/"] {
+                    if let Some(pos) = fp.find(marker) {
+                        let rel = fp[pos + "/cargo-deny".len() + 1..].to_owned();
+                        *fp = rel;
+                        break;
+                    }
+                }
             }
         }
     }
