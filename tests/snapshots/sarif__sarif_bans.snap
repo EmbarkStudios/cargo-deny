@@ -230,7 +230,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -256,7 +256,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -282,7 +282,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -308,7 +308,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -334,7 +334,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
@@ -360,7 +360,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/features-galore/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,

@@ -13,7 +13,8 @@ use std::fmt::Write as _;
 pub struct SarifCollector {
     diagnostics: Vec<DiagnosticData>,
     rules: BTreeMap<DiagnosticCode, RuleData>,
-    workspace_root: String,
+    base_url: Option<url::Url>,
+    manifest_uri: String,
 }
 
 struct DiagnosticData {
@@ -33,10 +34,31 @@ struct RuleData {
 
 impl SarifCollector {
     pub fn new(workspace_root: impl Into<String>) -> Self {
+        let root = crate::PathBuf::from(workspace_root.into());
+        Self::with_base_dir(&root, &root)
+    }
+
+    /// Use the checkout as the SARIF base when the Cargo workspace is nested in it.
+    pub fn with_base_dir(workspace_root: &crate::Path, base_dir: &crate::Path) -> Self {
+        let base = if workspace_root.starts_with(base_dir) && base_dir.is_absolute() {
+            base_dir
+        } else {
+            workspace_root
+        };
+        let base_url = url::Url::from_directory_path(base).ok();
+        let manifest_uri = base_url
+            .as_ref()
+            .and_then(|base| {
+                let manifest = url::Url::from_file_path(workspace_root.join("Cargo.toml")).ok()?;
+                base.make_relative(&manifest)
+            })
+            .unwrap_or_else(|| "Cargo.toml".to_owned());
+
         Self {
             diagnostics: Vec::new(),
             rules: BTreeMap::new(),
-            workspace_root: workspace_root.into(),
+            base_url,
+            manifest_uri,
         }
     }
 
@@ -56,6 +78,15 @@ impl SarifCollector {
                 .labels
                 .iter()
                 .filter_map(|label| files.sarif_location(label).ok())
+                .map(|mut location| {
+                    let uri = &mut location.physical_location.artifact_location.uri;
+                    if let Some(base) = &self.base_url
+                        && let Some(relative) = uri.strip_prefix(base.as_str())
+                    {
+                        *uri = relative.to_owned();
+                    }
+                    location
+                })
                 .collect();
 
             let (message, advisory_id) = match diag.advisory {
@@ -182,14 +213,11 @@ impl SarifCollector {
                 // reference Cargo.lock which is filtered out), add a fallback location
                 // pointing to the workspace Cargo.toml since that's where dependencies are declared.
                 let locations = if diag.locations.is_empty() {
-                    let fallback_uri = if self.workspace_root.is_empty() {
-                        "Cargo.toml".to_string()
-                    } else {
-                        format!("{}/Cargo.toml", self.workspace_root)
-                    };
                     vec![Location {
                         physical_location: PhysicalLocation {
-                            artifact_location: ArtifactLocation { uri: fallback_uri },
+                            artifact_location: ArtifactLocation {
+                                uri: self.manifest_uri.clone(),
+                            },
                             region: Region {
                                 start_line: 1,
                                 byte_offset: 0,
@@ -244,5 +272,53 @@ fn get_rule_tags(code: DiagnosticCode) -> &'static [&'static str] {
         DiagnosticCode::Bans(_) => &["dependencies", "supply-chain"],
         DiagnosticCode::Source(_) => &["sources", "supply-chain"],
         DiagnosticCode::General(_) => &["cargo-deny"],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diag::{Check, Diagnostic, Files, Label, general};
+
+    #[test]
+    fn checkout_relative_locations() {
+        let root = crate::PathBuf::try_from(std::env::current_dir().unwrap()).unwrap();
+        let checkout = root.join("repo");
+        let workspace = checkout.join("my crate");
+        let external = root.join("repo-other/deny.toml");
+        let mut files = Files::new();
+        let id = files.add(workspace.join("src/lib.rs"), "name");
+        let other = files.add(&external, "rule");
+        let mut pack = Pack::new(Check::Bans);
+        let code = Some(DiagnosticCode::General(general::Code::Deprecated));
+        pack.push((
+            Diagnostic::warning().with_labels(vec![
+                Label::primary(id, 0..4),
+                Label::secondary(other, 0..4),
+            ]),
+            code,
+        ));
+        pack.push((Diagnostic::error(), code));
+
+        let mut collector = SarifCollector::with_base_dir(&workspace, &checkout);
+        collector.add_diagnostics(pack, &files);
+        let log = collector.generate_sarif();
+        let results = &log.runs[0].results;
+        let uri = |i: usize, j: usize| {
+            &results[i].locations[j]
+                .physical_location
+                .artifact_location
+                .uri
+        };
+        assert_eq!(uri(0, 0), "my%20crate/src/lib.rs");
+        assert_eq!(
+            uri(0, 1),
+            url::Url::from_file_path(external).unwrap().as_str()
+        );
+        assert_eq!(uri(1, 0), "my%20crate/Cargo.toml");
+        assert_eq!(
+            results[0].partial_fingerprints["cargo-deny/loc"],
+            "my%20crate/src/lib.rs:0..4"
+        );
     }
 }

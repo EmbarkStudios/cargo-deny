@@ -13,7 +13,7 @@ expression: s
             {
               "physicalLocation": {
                 "artifactLocation": {
-                  "uri": "{CWD}/tests/test_data/sources/Cargo.toml"
+                  "uri": "Cargo.toml"
                 },
                 "region": {
                   "byteLength": 0,
