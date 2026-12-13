@@ -633,7 +633,13 @@ fn print_diagnostics(
 
     if log_ctx.format == crate::Format::Sarif {
         let workspace_root = krates.map_or("", |k| k.workspace_root().as_str());
-        let mut sc = cargo_deny::sarif::SarifCollector::new(workspace_root);
+        let mut sc = match std::env::var("GITHUB_WORKSPACE") {
+            Ok(checkout) => cargo_deny::sarif::SarifCollector::with_base_dir(
+                cargo_deny::Path::new(workspace_root),
+                cargo_deny::Path::new(&checkout),
+            ),
+            Err(_) => cargo_deny::sarif::SarifCollector::new(workspace_root),
+        };
 
         for pack in rx {
             update_stats(&pack);

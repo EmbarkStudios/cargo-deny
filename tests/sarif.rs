@@ -58,31 +58,14 @@ where
 
     let mut sl = sarif.expect("failed to gather Sarif results");
 
-    let root = cargo_deny::PathBuf::try_from(std::env::current_dir().unwrap()).unwrap();
+    let root = url::Url::from_file_path(std::env::current_dir().unwrap()).unwrap();
 
     // I can't tell if insta's redaction matchers actually support nested structures
     // so rather than try and fail, just redact manually
     for res in &mut sl.runs[0].results {
-        for loc in &mut res.locations {
-            let uri = &mut loc.physical_location.artifact_location.uri;
-            // First try standard CWD replacement
-            *uri = uri.replace(root.as_str(), "{CWD}");
-
-            // Handle stale absolute paths from pre-computed test metadata (e.g., sarif_advisories)
-            // by normalizing any remaining absolute path containing known project subdirectories
-            if uri.starts_with('/') {
-                for marker in ["/cargo-deny/examples/", "/cargo-deny/tests/"] {
-                    if let Some(pos) = uri.find(marker) {
-                        *uri = format!("{{CWD}}{}", &uri[pos + "/cargo-deny".len()..]);
-                        break;
-                    }
-                }
-            }
-        }
-
         for fp in res.partial_fingerprints.values_mut() {
             if fp.contains("file://") {
-                *fp = fp.replace(root.as_str(), "{CWD}");
+                *fp = fp.replace(root.as_str(), "file://{CWD}");
             }
         }
     }

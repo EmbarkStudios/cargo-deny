@@ -132,9 +132,8 @@ impl Files {
         Ok(model::Location {
             physical_location: model::PhysicalLocation {
                 artifact_location: model::ArtifactLocation {
-                    // These paths are machine specific, which _usually_ won't matter in most
-                    // CI systems since the paths won't change
-                    uri: format!("file://{}", file.name),
+                    uri: url::Url::from_file_path(&file.name)
+                        .map_or_else(|()| format!("file://{}", file.name), String::from),
                 },
                 region: model::Region {
                     start_line,
