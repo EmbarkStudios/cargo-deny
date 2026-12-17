@@ -236,6 +236,8 @@ When dealing with duplicate versions, it's often the case that a particular crat
 
 Note that by default, the `depth` is infinite.
 
+A dependency in a skipped tree is only skipped if it is not also reachable from a workspace member without going through a skipped crate. If another crate outside the skipped tree depends on the same crate, it is still checked, so duplicates involving it are still reported.
+
 Each entry uses the same [PackageSpec](../cfg.md#package-specs) as other parts of cargo-deny's configuration.
 
 **NOTE:** `skip-tree` is a very big hammer, and should be used with care.
