@@ -412,6 +412,37 @@ skip = [
     insta::assert_json_snapshot!(diags);
 }
 
+/// Ensures `skip-tree` does not skip a crate that is also reachable without
+/// going through the skipped tree. `skip-tree-main` depends on both `dup`
+/// 1.0.0 and 2.0.0, so skipping the example crate (which also depends on
+/// `dup` 1.0.0) must not hide the duplicate.
+#[test]
+fn skip_tree_keeps_shared_dependencies() {
+    let diags = gather_bans(
+        func_name!(),
+        KrateGather::new("skip_tree"),
+        r"
+multiple-versions = 'deny'
+skip-tree = ['skip-tree-example']
+",
+    );
+
+    let messages: Vec<&str> = diags
+        .iter()
+        .filter_map(|diag| diag["fields"]["message"].as_str())
+        .collect();
+    assert!(
+        messages.contains(&"found 2 duplicate entries for crate 'dup'"),
+        "duplicate not reported: {messages:?}"
+    );
+    assert!(
+        !messages
+            .iter()
+            .any(|message| message.contains("skipping crate 'dup")),
+        "shared dependency was skipped: {messages:?}"
+    );
+}
+
 /// Tests the allow-workspace feature that automatically allows workspace members
 /// even when using deny-by-default policy
 #[test]

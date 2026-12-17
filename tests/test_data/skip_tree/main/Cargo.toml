@@ -1,0 +1,8 @@
+[package]
+name = "skip-tree-main"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+dup = { path = "../dup1", version = "1" }
+dup2 = { package = "dup", path = "../dup2", version = "2" }

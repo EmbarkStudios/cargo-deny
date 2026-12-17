@@ -67,6 +67,7 @@ impl SpecsAndReasons {
 
 struct SkipRoot {
     specr: SpecAndReason,
+    root_id: Kid,
     skip_crates: Vec<Kid>,
     skip_hits: BitVec,
 }
@@ -107,6 +108,52 @@ impl TreeSkipper {
             }
         }
 
+        if !roots.is_empty() {
+            // A crate in a skipped tree may also be reachable without going
+            // through a skipped root, for example when an example crate and
+            // the main crate share a dependency. Such crates are part of the
+            // unskipped tree as well, so they must not be skipped: otherwise
+            // duplicates involving them would be hidden.
+            let root_ids: std::collections::HashSet<&Kid> =
+                roots.iter().map(|root| &root.root_id).collect();
+            let graph = krates.graph();
+            let mut reachable = std::collections::HashSet::new();
+            let mut visited = std::collections::HashSet::new();
+            let mut pending: Vec<krates::NodeId> = krates
+                .workspace_members()
+                .filter_map(|node| {
+                    let krates::Node::Krate { id, .. } = node else {
+                        return None;
+                    };
+                    if root_ids.contains(id) {
+                        return None;
+                    }
+                    krates.nid_for_kid(id)
+                })
+                .collect();
+            while let Some(node_id) = pending.pop() {
+                if !visited.insert(node_id) {
+                    continue;
+                }
+                let krates::Node::Krate { id, .. } = &graph[node_id] else {
+                    continue;
+                };
+                if root_ids.contains(id) {
+                    continue;
+                }
+                reachable.insert(id.clone());
+                for dep in krates.direct_dependencies(node_id) {
+                    pending.push(dep.node_id);
+                }
+            }
+
+            for root in &mut roots {
+                root.skip_crates
+                    .retain(|id| id == &root.root_id || !reachable.contains(id));
+                root.skip_hits = BitVec::repeat(false, root.skip_crates.len());
+            }
+        }
+
         (Self { roots }, pack)
     }
 
@@ -143,8 +190,14 @@ impl TreeSkipper {
         }
 
         let skip_hits = BitVec::repeat(false, skip_crates.len());
+        let root_id = if let krates::Node::Krate { id, .. } = &graph[krate_id] {
+            id.clone()
+        } else {
+            unreachable!("skip roots are crates")
+        };
 
         SkipRoot {
+            root_id,
             specr: SpecAndReason {
                 spec: ts.spec,
                 reason,

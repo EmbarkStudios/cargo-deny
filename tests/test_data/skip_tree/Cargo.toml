@@ -1,0 +1,4 @@
+[workspace]
+members = ["main", "example"]
+exclude = ["dup1", "dup2"]
+resolver = "2"
