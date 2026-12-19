@@ -154,7 +154,7 @@ pub(super) fn parse(b: &'static [u8]) -> anyhow::Result<model::Advisory<'static>
 
     let tend = s.find("```").context("failed to find end of toml block")?;
 
-    let rest = &s[tend + 4..];
+    let rest = &s[tend + 3..];
     let toml = &s[..tend];
 
     let mut adv = parse_toml(toml)?;
@@ -545,5 +545,24 @@ Details.
             assert_eq!(adv.versions.patched, [vr!("^1.1.1"), vr!(">= 2.0.1")]);
             assert_eq!(adv.versions.unaffected, [vr!("< 0.2.2")]);
         }
+    }
+
+    #[test]
+    fn closing_fence_without_trailing_newline() {
+        let no_newline: &[u8] =
+            b"```toml\n[advisory]\nid = \"RUSTSEC-2026-0001\"\npackage = \"foo\"\ndate = \"2026-01-01\"\n```";
+        let adv = super::parse(no_newline).unwrap();
+        assert_eq!(adv.advisory.id, "RUSTSEC-2026-0001");
+        assert_eq!(adv.advisory.krate, "foo");
+        assert_eq!(adv.advisory.title, "");
+        assert_eq!(adv.advisory.description, "");
+
+        let multibyte_after_fence: &[u8] =
+            "```toml\n[advisory]\nid = \"RUSTSEC-2026-0002\"\npackage = \"foo\"\ndate = \"2026-01-01\"\n```é\n# Title\nBody\n"
+                .as_bytes();
+        let adv = super::parse(multibyte_after_fence).unwrap();
+        assert_eq!(adv.advisory.id, "RUSTSEC-2026-0002");
+        assert_eq!(adv.advisory.title, "Title");
+        assert_eq!(adv.advisory.description, "Body");
     }
 }
