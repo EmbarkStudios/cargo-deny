@@ -12,12 +12,13 @@ use std::fmt::Write as _;
 /// Collects diagnostics and converts them to SARIF format
 pub struct SarifCollector {
     diagnostics: Vec<DiagnosticData>,
-    rules: BTreeMap<DiagnosticCode, RuleData>,
+    rules: BTreeMap<String, RuleData>,
     workspace_root: String,
 }
 
 struct DiagnosticData {
     code: DiagnosticCode,
+    rule_id: String,
     severity: Severity,
     krates: smallvec::SmallVec<[Kid; 2]>,
     message: Message,
@@ -28,7 +29,8 @@ struct DiagnosticData {
 struct RuleData {
     code: DiagnosticCode,
     severity: Severity,
-    description: &'static str,
+    short_description: String,
+    full_description: String,
 }
 
 impl SarifCollector {
@@ -75,10 +77,31 @@ impl SarifCollector {
                 ),
             };
 
+            let krates: smallvec::SmallVec<[Kid; 2]> =
+                diag.graph_nodes.iter().map(|gn| gn.kid.clone()).collect();
+
+            let (rule_id, short_description, full_description) =
+                if let Some(advisory_id) = &advisory_id {
+                    let rule_id = format!("{}/{advisory_id}", code.qualified_str());
+                    let short_description = if let Some(krate) = krates.first() {
+                        format!("{advisory_id} ({}): {}", krate.name(), message.text)
+                    } else {
+                        format!("{advisory_id}: {}", message.text)
+                    };
+                    (rule_id, short_description, code.description().to_owned())
+                } else {
+                    (
+                        code.qualified_str(),
+                        code.description().to_owned(),
+                        String::new(),
+                    )
+                };
+
             // Add to diagnostics
             self.diagnostics.push(DiagnosticData {
                 code,
-                krates: diag.graph_nodes.iter().map(|gn| gn.kid.clone()).collect(),
+                rule_id: rule_id.clone(),
+                krates,
                 severity: diag.diag.severity,
                 message,
                 locations,
@@ -86,10 +109,11 @@ impl SarifCollector {
             });
 
             // Add to rules if not already present
-            self.rules.entry(code).or_insert(RuleData {
+            self.rules.entry(rule_id).or_insert(RuleData {
                 code,
                 severity: diag.diag.severity,
-                description: code.description(),
+                short_description,
+                full_description,
             });
         }
     }
@@ -100,18 +124,18 @@ impl SarifCollector {
             .rules
             .into_iter()
             .map(|(id, rule_data)| Rule {
-                name: id.qualified_str(),
-                id: id.qualified_str(),
+                name: id.clone(),
+                id,
                 short_description: TextContent {
-                    text: rule_data.description.to_owned(),
+                    text: rule_data.short_description,
                 },
                 full_description: TextContent {
-                    text: String::new(),
+                    text: rule_data.full_description,
                 },
                 default_configuration: DefaultConfiguration {
                     level: severity_to_sarif_level(rule_data.severity).to_owned(),
                 },
-                help: Help(id),
+                help: Help(rule_data.code),
                 properties: RuleProperties {
                     tags: get_rule_tags(rule_data.code),
                     precision: "high",
@@ -126,8 +150,7 @@ impl SarifCollector {
             .into_iter()
             .map(|diag| {
                 let mut fingerprints = BTreeMap::new();
-                let rule_id = diag.code.qualified_str();
-                fingerprints.insert("cargo-deny/id".into(), rule_id.clone());
+                fingerprints.insert("cargo-deny/id".into(), diag.code.qualified_str());
 
                 if let Some(id) = diag.advisory_id {
                     fingerprints.insert("cargo-deny/advisory-id".into(), id);
@@ -204,7 +227,7 @@ impl SarifCollector {
                 };
 
                 SarifResult {
-                    rule_id,
+                    rule_id: diag.rule_id,
                     message: diag.message,
                     level: severity_to_sarif_level(diag.severity),
                     locations,
