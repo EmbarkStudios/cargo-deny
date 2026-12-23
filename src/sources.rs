@@ -14,7 +14,14 @@ pub fn check(ctx: crate::CheckCtx<'_, ValidConfig>, sink: impl Into<ErrorSink>) 
     use bitvec::prelude::*;
 
     // early out if everything is allowed
-    if ctx.cfg.unknown_registry == LintLevel::Allow && ctx.cfg.unknown_git == LintLevel::Allow {
+    if ctx.cfg.unknown_registry == LintLevel::Allow
+        && ctx.cfg.unknown_git == LintLevel::Allow
+        && ctx
+            .cfg
+            .required_git_spec
+            .as_ref()
+            .is_none_or(|spec| spec.value == cfg::GitSpec::Any)
+    {
         return;
     }
 

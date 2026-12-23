@@ -192,3 +192,35 @@ fn validates_git_source_specs() {
         }
     }
 }
+
+#[test]
+fn validates_git_source_specs_when_unknown_sources_are_allowed() {
+    for (required_spec, expected_errors) in [
+        ("", 0),
+        ("required-git-spec = 'any'", 0),
+        ("required-git-spec = 'rev'", 4),
+    ] {
+        let cfg = format!(
+            "unknown-git = 'allow'
+            unknown-registry = 'allow'
+            {required_spec}"
+        );
+
+        let diags = src_check(func_name!(), KrateGather::new("sources"), cfg);
+
+        if expected_errors == 0 {
+            assert!(diags.is_empty());
+        } else {
+            let errors: Vec<_> = diags
+                .iter()
+                .filter(|d| d.pointer("/fields/severity").and_then(|s| s.as_str()) == Some("error"))
+                .collect();
+
+            assert_eq!(errors.len(), expected_errors);
+            assert!(errors.iter().all(|d| {
+                d.pointer("/fields/code").and_then(|c| c.as_str())
+                    == Some("git-source-underspecified")
+            }));
+        }
+    }
+}
