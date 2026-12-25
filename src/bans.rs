@@ -1406,7 +1406,10 @@ pub fn check_build(
                     continue;
                 };
 
-                if entry.file_type().is_dir() {
+                let ft = entry.file_type();
+                // `walkdir` follows a symlinked root directory while still reporting
+                // `is_symlink()` instead of `is_dir()` on the entry itself.
+                if ft.is_dir() || (ft.is_symlink() && entry.path().is_dir()) {
                     continue;
                 }
 
@@ -1842,5 +1845,129 @@ fn check_workspace_duplicates(
             total_uses: total,
         });
         diags.push(pack);
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::test_utils::ConfigData;
+
+    #[test]
+    fn check_build_symlinked_crate_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let real_root = dir.path().join("real-crate");
+        let real_src = real_root.join("src");
+        std::fs::create_dir_all(&real_src).unwrap();
+        std::fs::write(
+            real_root.join("Cargo.toml"),
+            "[package]\nname = \"linked-krate\"\nversion = \"0.1.0\"\nedition = \"2021\"\n",
+        )
+        .unwrap();
+        std::fs::write(real_src.join("lib.rs"), "").unwrap();
+        std::fs::write(real_root.join("build.rs"), "fn main() {}\n").unwrap();
+        std::fs::write(real_root.join("helper.sh"), "#!/bin/sh\necho hi\n").unwrap();
+
+        let linked_root = dir.path().join("linked-crate");
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&real_root, &linked_root).unwrap();
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&linked_root)
+                .arg(&real_root)
+                .output()
+                .unwrap();
+            assert!(
+                status.status.success(),
+                "mklink /J failed: {}",
+                String::from_utf8_lossy(&status.stderr)
+            );
+        }
+
+        let manifest_path = crate::PathBuf::from_path_buf(linked_root.join("Cargo.toml")).unwrap();
+        let src_path = crate::PathBuf::from_path_buf(linked_root.join("src/lib.rs")).unwrap();
+        let build_path = crate::PathBuf::from_path_buf(linked_root.join("build.rs")).unwrap();
+        let pkg_id = "path+file:///linked-crate#0.1.0";
+
+        let metadata: krates::cm::Metadata = serde_json::from_value(serde_json::json!({
+            "packages": [{
+                "name": "linked-krate",
+                "version": "0.1.0",
+                "id": pkg_id,
+                "dependencies": [],
+                "targets": [
+                    {
+                        "kind": ["lib"],
+                        "crate_types": ["lib"],
+                        "name": "linked_krate",
+                        "src_path": src_path,
+                        "edition": "2021",
+                        "doc": true,
+                        "doctest": true,
+                        "test": true
+                    },
+                    {
+                        "kind": ["custom-build"],
+                        "crate_types": ["bin"],
+                        "name": "build-script-build",
+                        "src_path": build_path,
+                        "edition": "2021",
+                        "doc": false,
+                        "doctest": false,
+                        "test": false
+                    }
+                ],
+                "features": {},
+                "manifest_path": manifest_path,
+                "edition": "2021"
+            }],
+            "workspace_members": [pkg_id],
+            "workspace_default_members": [pkg_id],
+            "resolve": {
+                "nodes": [{
+                    "id": pkg_id,
+                    "dependencies": [],
+                    "deps": [],
+                    "features": []
+                }],
+                "root": pkg_id
+            },
+            "target_directory": dir.path().join("target"),
+            "version": 1,
+            "workspace_root": linked_root,
+            "metadata": null
+        }))
+        .unwrap();
+
+        let krates: Krates = krates::Builder::new()
+            .build_with_metadata(metadata, |_| {})
+            .unwrap();
+        let krate = krates.krates().next().unwrap();
+
+        let cfg = ConfigData::<cfg::Config>::load_str(
+            "deny.toml",
+            "[build]\ninclude-workspace = true\nexecutables = \"deny\"\nscript-extensions = [\"sh\"]\n",
+        );
+        let file_id = cfg.id;
+        let valid_cfg: cfg::ValidConfig = cfg.validate(|c| c);
+        let build_cfg = valid_cfg.build.unwrap();
+
+        let mut pack = Pack::with_kid(Check::Bans, krate.id.clone());
+        check_build(file_id, &build_cfg, None, krate, &krates, &mut pack);
+
+        let codes: Vec<_> = pack
+            .iter()
+            .filter_map(|d| d.code.map(|c| c.as_str()))
+            .collect();
+        assert!(
+            !codes.contains(&"unable-to-check-path"),
+            "unexpected unable-to-check-path diagnostic: {codes:?}"
+        );
+        assert!(
+            codes.contains(&"denied-by-extension"),
+            "expected walkdir to descend into symlinked crate root and detect helper.sh: {codes:?}"
+        );
     }
 }
