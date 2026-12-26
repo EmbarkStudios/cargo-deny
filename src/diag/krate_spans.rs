@@ -117,10 +117,14 @@ impl<'k> Manifest<'k> {
 
                         match (&target.expr, &expr) {
                             (None, None) => {
+                                if target.original != cfg {
+                                    continue;
+                                }
+
                                 pointer.push_str(target.original);
                             }
                             (Some(a), Some(b)) => {
-                                if !a.predicates().zip(b.predicates()).all(|(a, b)| a == b) {
+                                if !cfg_exprs_match(a, b) {
                                     continue;
                                 }
 
@@ -285,6 +289,69 @@ impl<'k> Manifest<'k> {
                 } & self.ignore)
                     == 0
         })
+    }
+}
+
+fn cfg_exprs_match(a: &cfg_expr::Expression, b: &cfg_expr::Expression) -> bool {
+    if a == b {
+        return true;
+    }
+
+    if !a.predicates().eq(b.predicates()) {
+        return false;
+    }
+
+    // `predicates()` drops `all`/`any`/`not` operators, so compare truth tables
+    // across all predicate assignments to avoid matching negated or differently
+    // combined expressions.
+    let count = a.predicates().count();
+    if count > 10 {
+        return a
+            .original()
+            .chars()
+            .filter(|c| !c.is_ascii_whitespace())
+            .eq(b.original().chars().filter(|c| !c.is_ascii_whitespace()));
+    }
+
+    (0..(1u32 << count)).all(|mask| {
+        let mut ia = 0u32;
+        let va = a.eval(|_| {
+            let bit = (mask >> ia) & 1 != 0;
+            ia += 1;
+            bit
+        });
+        let mut ib = 0u32;
+        let vb = b.eval(|_| {
+            let bit = (mask >> ib) & 1 != 0;
+            ib += 1;
+            bit
+        });
+        va == vb
+    })
+}
+
+#[cfg(test)]
+mod target_cfg_tests {
+    use super::cfg_exprs_match;
+    use cfg_expr::Expression;
+
+    fn matches(a: &str, b: &str) -> bool {
+        let a = Expression::parse(a).unwrap();
+        let b = Expression::parse(b).unwrap();
+        cfg_exprs_match(&a, &b)
+    }
+
+    #[test]
+    fn cfg_expr_matching() {
+        assert!(matches(
+            r#"target_os = "windows""#,
+            r#"target_os="windows""#
+        ));
+        assert!(matches("unix", "unix"));
+        assert!(!matches("windows", "not(windows)"));
+        assert!(!matches("unix", r#"all(unix, target_os = "linux")"#));
+        assert!(!matches("all(unix, windows)", "any(unix, windows)"));
+        assert!(!matches("all()", "any()"));
     }
 }
 
