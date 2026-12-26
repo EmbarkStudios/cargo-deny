@@ -787,34 +787,7 @@ fn read_workspace_deps<'k>(
                     };
                     let path = crate::Path::new(path);
 
-                    // Handle cases of current '.' or parent '..' directories
-                    if path.as_str().contains('.') {
-                        let mut pb = krates.workspace_root().to_owned();
-                        for comp in path.components() {
-                            match comp {
-                                camino::Utf8Component::CurDir => {}
-                                camino::Utf8Component::Normal(comp) => pb.push(comp),
-                                camino::Utf8Component::ParentDir => {
-                                    if !pb.pop() {
-                                        break;
-                                    }
-                                }
-                                camino::Utf8Component::RootDir
-                                | camino::Utf8Component::Prefix(_) => {
-                                    // We _could_ warn here, because absolute paths are
-                                    // a terrible idea, but whatever
-                                    if dir != path {
-                                        return false;
-                                    }
-
-                                    break;
-                                }
-                            }
-                        }
-                    } else if dir
-                        .strip_prefix(krates.workspace_root())
-                        .is_ok_and(|dir| dir != path)
-                    {
+                    if !matches_workspace_path(krates.workspace_root(), dir, path) {
                         return false;
                     }
                 }
@@ -952,4 +925,94 @@ fn read_patches<'de>(
     }
 
     Ok(map)
+}
+
+fn matches_workspace_path(
+    workspace_root: &crate::Path,
+    krate_dir: &crate::Path,
+    dep_path: &crate::Path,
+) -> bool {
+    // Handle cases of current '.' or parent '..' directories
+    if dep_path.as_str().contains('.') {
+        let mut pb = workspace_root.to_owned();
+        for comp in dep_path.components() {
+            match comp {
+                camino::Utf8Component::CurDir => {}
+                camino::Utf8Component::Normal(comp) => pb.push(comp),
+                camino::Utf8Component::ParentDir => {
+                    if !pb.pop() {
+                        return false;
+                    }
+                }
+                camino::Utf8Component::RootDir | camino::Utf8Component::Prefix(_) => {
+                    // We _could_ warn here, because absolute paths are
+                    // a terrible idea, but whatever
+                    return krate_dir == dep_path;
+                }
+            }
+        }
+
+        krate_dir == pb
+    } else {
+        !krate_dir
+            .strip_prefix(workspace_root)
+            .is_ok_and(|dir| dir != dep_path)
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::matches_workspace_path;
+    use crate::Path;
+
+    #[test]
+    fn workspace_path_matching_with_dots() {
+        let ws = Path::new("/ws/repo");
+
+        assert!(matches_workspace_path(
+            ws,
+            Path::new("/ws/repo/crates/foo"),
+            Path::new("./crates/foo"),
+        ));
+        assert!(!matches_workspace_path(
+            ws,
+            Path::new("/ws/repo/crates/bar"),
+            Path::new("./crates/foo"),
+        ));
+        assert!(matches_workspace_path(
+            ws,
+            Path::new("/ws/other/foo"),
+            Path::new("../other/foo"),
+        ));
+        assert!(!matches_workspace_path(
+            ws,
+            Path::new("/ws/repo/crates/foo"),
+            Path::new("../other/foo"),
+        ));
+        assert!(matches_workspace_path(
+            ws,
+            Path::new("/ws/repo/crates/v1.0/foo"),
+            Path::new("crates/v1.0/foo"),
+        ));
+        assert!(!matches_workspace_path(
+            ws,
+            Path::new("/ws/repo/crates/v2.0/foo"),
+            Path::new("crates/v1.0/foo"),
+        ));
+        assert!(!matches_workspace_path(
+            ws,
+            Path::new("/ws/repo"),
+            Path::new("../../../../../.."),
+        ));
+        assert!(matches_workspace_path(
+            ws,
+            Path::new("/abs/with.dot/foo"),
+            Path::new("/abs/with.dot/foo"),
+        ));
+        assert!(!matches_workspace_path(
+            ws,
+            Path::new("/abs/other/foo"),
+            Path::new("/abs/with.dot/foo"),
+        ));
+    }
 }
