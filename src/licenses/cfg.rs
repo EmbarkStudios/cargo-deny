@@ -312,7 +312,16 @@ impl crate::cfg::UnvalidatedConfig for Config {
 
         let mut ignore_sources = Vec::with_capacity(self.private.ignore_sources.len());
         for aurl in &self.private.ignore_sources {
-            match url::Url::parse(aurl.as_ref()) {
+            let astr = aurl.as_ref();
+            let mut skip = 0;
+
+            if let Some(start_scheme) = astr.find("://")
+                && let Some(i) = astr[..start_scheme].find('+')
+            {
+                skip = i + 1;
+            }
+
+            match url::Url::parse(&astr[skip..]) {
                 Ok(mut url) => {
                     if let Err(err) = crate::normalize_git_url(&mut url) {
                         ctx.push(Diagnostic::error().with_message("invalid url").with_labels(
@@ -597,5 +606,64 @@ mod test {
         );
 
         assert!(!validated.include_build, "include-build should be false");
+    }
+
+    #[test]
+    fn ignore_sources_strips_source_scheme_prefix() {
+        let cd = ConfigData::<Licenses>::load_str(
+            "tests/cfg/ignore-sources.toml",
+            r#"[licenses.private]
+ignore = true
+ignore-sources = [
+    "sparse+https://internal.registry/index/",
+    "registry+https://legacy.registry/index",
+    "git+ssh://git@internal.git/repo.git",
+]
+"#,
+        );
+
+        let validated = cd.validate_with_diags(
+            |l| l.licenses,
+            |files, diags| {
+                let diags = write_diagnostics(files, diags.into_iter());
+                assert!(diags.is_empty());
+            },
+        );
+
+        assert_eq!(
+            validated
+                .ignore_sources
+                .iter()
+                .map(|u| u.as_str())
+                .collect::<Vec<_>>(),
+            vec![
+                "https://internal.registry/index",
+                "https://legacy.registry/index",
+                "ssh://git@internal.git/repo",
+            ]
+        );
+
+        let sources = [
+            crate::Source::Sparse(
+                url::Url::parse("sparse+https://internal.registry/index/").unwrap(),
+            ),
+            crate::Source::Registry(url::Url::parse("https://legacy.registry/index").unwrap()),
+            crate::Source::Git {
+                url: url::Url::parse("ssh://git@internal.git/repo").unwrap(),
+                spec: crate::GitSpec::Any,
+                spec_value: None,
+            },
+        ];
+
+        for (src, cfg_url) in sources.into_iter().zip(&validated.ignore_sources) {
+            let krate = crate::Krate {
+                source: Some(src),
+                ..Default::default()
+            };
+            assert!(
+                krate.matches_url(cfg_url, true),
+                "expected match for {cfg_url}"
+            );
+        }
     }
 }
