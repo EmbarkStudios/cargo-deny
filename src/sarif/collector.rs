@@ -43,12 +43,12 @@ impl SarifCollector {
     pub fn add_diagnostics(&mut self, pack: Pack, files: &crate::diag::Files) {
         for diag in pack {
             let Some(code) = diag.code else {
-                return;
+                continue;
             };
 
             // Filter out note and help severities - SARIF should only contain actionable issues
             if matches!(diag.diag.severity, Severity::Note | Severity::Help) {
-                return;
+                continue;
             }
 
             let locations = diag
@@ -244,5 +244,46 @@ fn get_rule_tags(code: DiagnosticCode) -> &'static [&'static str] {
         DiagnosticCode::Bans(_) => &["dependencies", "supply-chain"],
         DiagnosticCode::Source(_) => &["sources", "supply-chain"],
         DiagnosticCode::General(_) => &["cargo-deny"],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::diag::{Check, Diagnostic, Files};
+
+    #[test]
+    fn skips_codeless_and_non_actionable_diagnostics_without_dropping_rest() {
+        let mut pack = Pack::new(Check::Sources);
+        pack.push((Diagnostic::error().with_message("no code"), None));
+        pack.push((
+            Diagnostic::note().with_message("note"),
+            Some(DiagnosticCode::Source(
+                crate::sources::Code::AllowedByOrganization,
+            )),
+        ));
+        pack.push((
+            Diagnostic::help().with_message("help"),
+            Some(DiagnosticCode::Source(
+                crate::sources::Code::AllowedByOrganization,
+            )),
+        ));
+        pack.push((
+            Diagnostic::error().with_message("actionable error"),
+            Some(DiagnosticCode::Source(
+                crate::sources::Code::SourceNotAllowed,
+            )),
+        ));
+
+        let files = Files::new();
+        let mut collector = SarifCollector::new("");
+        collector.add_diagnostics(pack, &files);
+        let log = collector.generate_sarif();
+
+        assert_eq!(log.runs.len(), 1);
+        let results = &log.runs[0].results;
+        assert_eq!(results.len(), 1);
+        assert_eq!(results[0].message.text, "actionable error");
+        assert_eq!(results[0].level, "error");
     }
 }
