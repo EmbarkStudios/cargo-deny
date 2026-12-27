@@ -412,10 +412,7 @@ pub fn parse_semver(mut v: toml_span::Value<'_>) -> Result<semver::Version, Dese
     // - It's overly strict, disallowing versions without a patch, we want to support <major>.<minor> just the
     // same as cargo does in the rust-version field
     // - It includes parsing of prerelease versions which is just pointless for our needs
-    let mut iter = memchr::memchr_iter(b'.', rvs.as_bytes());
-    let mut start = 0;
-
-    let Some(major) = iter.next() else {
+    if rvs.is_empty() {
         return Err(toml_span::Error {
             kind: toml_span::ErrorKind::UnexpectedValue {
                 expected: &["non-empty semver"],
@@ -425,7 +422,10 @@ pub fn parse_semver(mut v: toml_span::Value<'_>) -> Result<semver::Version, Dese
             line_info: None,
         }
         .into());
-    };
+    }
+
+    let mut iter = memchr::memchr_iter(b'.', rvs.as_bytes());
+    let mut start = 0;
 
     let parse_int = |start: &mut usize, next: usize| -> Result<u32, DeserError> {
         let s = &rvs[*start..next];
@@ -455,30 +455,32 @@ pub fn parse_semver(mut v: toml_span::Value<'_>) -> Result<semver::Version, Dese
         }
     };
 
-    let major = parse_int(&mut start, major)?;
-
     // There is only 1 major Rust version after more than 10 years, so this isn't really useful, but that's up to the user
-    let Some(minor) = iter.next() else {
+    let Some(major_end) = iter.next() else {
+        let major = parse_int(&mut start, rvs.len())?;
         return Ok(semver::Version::new(major as _, 0, 0));
     };
 
-    let minor = parse_int(&mut start, minor)?;
+    let major = parse_int(&mut start, major_end)?;
 
-    let Some(patch) = iter.next() else {
+    let Some(minor_end) = iter.next() else {
+        let minor = parse_int(&mut start, rvs.len())?;
         return Ok(semver::Version::new(major as _, minor as _, 0));
     };
 
-    let patch = parse_int(&mut start, patch)?;
+    let minor = parse_int(&mut start, minor_end)?;
 
     // Ensure there aren't more components
     if let Some(invalid) = iter.next() {
         return Err(toml_span::Error {
             kind: toml_span::ErrorKind::Custom("semver had additional components".into()),
-            span: (invalid..span.end).into(),
+            span: (span.start + invalid..span.end).into(),
             line_info: None,
         }
         .into());
     }
+
+    let patch = parse_int(&mut start, rvs.len())?;
 
     Ok(semver::Version::new(major as _, minor as _, patch as _))
 }
@@ -1145,5 +1147,37 @@ mod test {
         let validated = cd.validate(|b| b.bans);
 
         insta::assert_json_snapshot!(validated);
+    }
+
+    #[test]
+    fn parses_semver_components() {
+        fn parse(input: &str) -> Result<semver::Version, DeserError> {
+            let toml = format!("rust-version = \"{input}\"");
+            let mut val = toml_span::parse(&toml).unwrap();
+            let mut th = TableHelper::new(&mut val).unwrap();
+            let (_, rv) = th.take("rust-version").unwrap();
+            parse_semver(rv)
+        }
+
+        assert_eq!(parse("1").unwrap(), semver::Version::new(1, 0, 0));
+        assert_eq!(parse("1.80").unwrap(), semver::Version::new(1, 80, 0));
+        assert_eq!(parse("1.80.2").unwrap(), semver::Version::new(1, 80, 2));
+
+        assert!(parse("").is_err());
+        assert!(parse("1.").is_err());
+        assert!(parse("1.80.").is_err());
+        assert!(parse("+1.80").is_err());
+        assert!(parse("1.+80").is_err());
+        assert!(parse("1.80.+2").is_err());
+
+        let toml = "rust-version = \"1.80.2.3\"";
+        let mut val = toml_span::parse(toml).unwrap();
+        let mut th = TableHelper::new(&mut val).unwrap();
+        let (_, rv) = th.take("rust-version").unwrap();
+        let err = parse_semver(rv).unwrap_err();
+        assert_eq!(
+            &toml[err.errors[0].span.start..err.errors[0].span.end],
+            ".3"
+        );
     }
 }
