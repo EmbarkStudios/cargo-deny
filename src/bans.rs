@@ -868,7 +868,7 @@ pub fn check(
                                     });
                                 }
 
-                                diag_count <= pack.len()
+                                diag_count == pack.len()
                             }
                         };
 
@@ -1842,5 +1842,111 @@ fn check_workspace_duplicates(
             total_uses: total,
         });
         diags.push(pack);
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+    use crate::cfg::UnvalidatedConfig;
+
+    fn run_feature_check(bans_toml: &str) -> Vec<String> {
+        let metadata: krates::cm::Metadata = serde_json::from_value(serde_json::json!({
+            "packages": [{
+                "name": "demo",
+                "version": "0.1.0",
+                "id": "path+file:///demo#0.1.0",
+                "license": "MIT",
+                "dependencies": [],
+                "targets": [{
+                    "kind": ["lib"],
+                    "crate_types": ["lib"],
+                    "name": "demo",
+                    "src_path": "/demo/src/lib.rs",
+                    "edition": "2021"
+                }],
+                "features": {
+                    "default": ["bad"],
+                    "bad": []
+                },
+                "manifest_path": "/demo/Cargo.toml"
+            }],
+            "workspace_members": ["path+file:///demo#0.1.0"],
+            "workspace_default_members": ["path+file:///demo#0.1.0"],
+            "resolve": {
+                "nodes": [{
+                    "id": "path+file:///demo#0.1.0",
+                    "dependencies": [],
+                    "deps": [],
+                    "features": ["default", "bad"]
+                }],
+                "root": "path+file:///demo#0.1.0"
+            },
+            "target_directory": "/demo/target",
+            "version": 1,
+            "workspace_root": "/demo"
+        }))
+        .unwrap();
+
+        let krates: Krates = krates::Builder::new()
+            .build_with_metadata(metadata, krates::NoneFilter)
+            .unwrap();
+
+        let mut files = diag::Files::new();
+        let krate_spans = diag::KrateSpans::synthesize(&krates, "demo", &mut files);
+        let cfg_id = files.add("deny.toml", bans_toml);
+
+        let mut tv = toml_span::parse(bans_toml).unwrap();
+        let cfg = <cfg::Config as toml_span::Deserialize>::deserialize(&mut tv).unwrap();
+        let mut cfg_diags = Vec::new();
+        let valid_cfg = cfg.validate(crate::cfg::ValidationContext {
+            cfg_id,
+            files: &mut files,
+            diagnostics: &mut cfg_diags,
+        });
+        assert!(cfg_diags.is_empty(), "unexpected cfg diags: {cfg_diags:?}");
+
+        let (tx, rx) = crossbeam::channel::unbounded();
+        check(
+            crate::CheckCtx {
+                cfg: valid_cfg,
+                krates: &krates,
+                krate_spans: &krate_spans,
+                colorize: false,
+                log_level: log::LevelFilter::Warn,
+                files: &files,
+            },
+            None,
+            tx,
+        );
+
+        rx.into_iter()
+            .flat_map(|pack| pack.into_iter())
+            .filter_map(|d| d.diag.code)
+            .collect()
+    }
+
+    #[test]
+    fn feature_set_allowed_skips_unknown_feature_on_violation() {
+        let codes =
+            run_feature_check("features = [{ name = 'demo', deny = ['bad', 'nonexistent'] }]");
+        assert!(
+            codes.iter().any(|c| c == "feature-banned"),
+            "expected feature-banned in {codes:?}"
+        );
+        assert!(
+            !codes.iter().any(|c| c == "unknown-feature"),
+            "unexpected unknown-feature in {codes:?}"
+        );
+
+        let codes = run_feature_check("features = [{ name = 'demo', deny = ['nonexistent'] }]");
+        assert!(
+            codes.iter().any(|c| c == "unknown-feature"),
+            "expected unknown-feature in {codes:?}"
+        );
+        assert!(
+            !codes.iter().any(|c| c == "feature-banned"),
+            "unexpected feature-banned in {codes:?}"
+        );
     }
 }
