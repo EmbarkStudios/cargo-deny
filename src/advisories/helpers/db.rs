@@ -272,27 +272,27 @@ impl<'db, 'k> Report<'db, 'k> {
                             }));
                         }
                     }
-
-                    serialized_reports.push(serde_json::json!({
-                        // This is extremely cargo-audit specific, we fill it out a bit lazily
-                        "settings": serde_json::json!({
-                            "target_arch": [],
-                            "target_os": [],
-                            "severity": serde_json::Value::Null,
-                            "ignore": serde_json::Value::Array(cfg.ignore.iter().map(|i| serde_json::Value::String(i.id.value.clone())).collect()),
-                            "informational_warnings": [
-                                "notice",
-                                "unmaintained",
-                                "unsound",
-                            ],
-                        }),
-                        "lockfile": {
-                            "dependency-count": krates.len(),
-                        },
-                        "vulnerabilities": vulns,
-                        "warnings": warnings,
-                    }));
                 }
+
+                serialized_reports.push(serde_json::json!({
+                    // This is extremely cargo-audit specific, we fill it out a bit lazily
+                    "settings": serde_json::json!({
+                        "target_arch": [],
+                        "target_os": [],
+                        "severity": serde_json::Value::Null,
+                        "ignore": serde_json::Value::Array(cfg.ignore.iter().map(|i| serde_json::Value::String(i.id.value.clone())).collect()),
+                        "informational_warnings": [
+                            "notice",
+                            "unmaintained",
+                            "unsound",
+                        ],
+                    }),
+                    "lockfile": {
+                        "dependency-count": krates.len(),
+                    },
+                    "vulnerabilities": vulns,
+                    "warnings": warnings,
+                }));
             }
 
             advisories.append(&mut db_advisories);
@@ -758,5 +758,106 @@ mod test {
             vr!(["~1"]),
             v!(["1.0.0", "1.2.0", "1.2.3", "1.2.999", "1.3.0", "1.99.999"]),
         );
+    }
+
+    #[test]
+    fn emits_one_serialized_report_per_db() {
+        use super::{AdvisoryDb, Database, DbSet, Report};
+        use crate::{PathBuf, advisories::cfg::Config, diag::Files};
+        use crate::{UnvalidatedConfig, cfg::ValidationContext};
+        use std::fs;
+
+        let dir = tempfile::tempdir().unwrap();
+        let db_dir = PathBuf::from_path_buf(dir.path().to_path_buf()).unwrap();
+        let crates_dir = db_dir.join("crates/vuln-crate");
+        fs::create_dir_all(&crates_dir).unwrap();
+
+        let write_adv = |name: &str, body: &str| {
+            let path = crates_dir.join(name);
+            fs::write(&path, body).unwrap();
+        };
+
+        write_adv(
+            "RUSTSEC-2024-0001.md",
+            "```toml\n[advisory]\nid = \"RUSTSEC-2024-0001\"\npackage = \"vuln-crate\"\ndate = \"2024-01-01\"\n[versions]\npatched = [\">= 2.0.0\"]\n```\n\n# First advisory\n\nDetails.\n",
+        );
+        write_adv(
+            "RUSTSEC-2024-0002.md",
+            "```toml\n[advisory]\nid = \"RUSTSEC-2024-0002\"\npackage = \"vuln-crate\"\ndate = \"2024-01-02\"\ninformational = \"unmaintained\"\n[versions]\npatched = []\n```\n\n# Second advisory\n\nDetails.\n",
+        );
+        write_adv(
+            "RUSTSEC-2024-0003.md",
+            "```toml\n[advisory]\nid = \"RUSTSEC-2024-0003\"\npackage = \"vuln-crate\"\ndate = \"2024-01-03\"\nwithdrawn = \"2024-01-04\"\n[versions]\npatched = [\">= 2.0.0\"]\n```\n\n# Withdrawn advisory\n\nDetails.\n",
+        );
+
+        let db = Database::open(&db_dir).unwrap();
+        let db_set = DbSet {
+            dbs: vec![AdvisoryDb {
+                url: url::Url::parse(super::DEFAULT_URL).unwrap(),
+                db,
+                path: db_dir,
+                fetch_time: jiff::Timestamp::UNIX_EPOCH,
+            }],
+            lock: None,
+        };
+
+        let mut files = Files::new();
+        let cfg_id = files.add("deny.toml", String::new());
+        let mut diags = Vec::new();
+        let cfg = Config::default().validate(ValidationContext {
+            cfg_id,
+            files: &mut files,
+            diagnostics: &mut diags,
+        });
+
+        let make_krates = |krate_name: &str| {
+            let kb = krates::Builder::new();
+            let id =
+                format!("registry+https://github.com/rust-lang/crates.io-index#{krate_name}@1.0.0");
+            let mut md = serde_json::json!({
+                "packages": [{
+                    "name": krate_name,
+                    "version": "1.0.0",
+                    "id": id,
+                    "source": "registry+https://github.com/rust-lang/crates.io-index",
+                    "dependencies": [],
+                    "targets": [],
+                    "features": {},
+                    "manifest_path": format!("/tmp/{krate_name}/Cargo.toml"),
+                }],
+                "workspace_members": [id],
+                "workspace_default_members": [],
+                "resolve": {
+                    "nodes": [{
+                        "id": id,
+                        "dependencies": [],
+                        "deps": [],
+                        "features": [],
+                    }],
+                    "root": id,
+                },
+                "target_directory": "/tmp/target",
+                "version": 1,
+                "workspace_root": "/tmp",
+            });
+            let metadata: krates::cm::Metadata = serde_json::from_value(md.take()).unwrap();
+            kb.build_with_metadata(metadata, |_| {}).unwrap()
+        };
+
+        // Multiple matched advisories in one DB should emit a single combined report
+        let krates_hit = make_krates("vuln-crate");
+        let report_hit = Report::generate(&cfg, &db_set, &krates_hit, true);
+        assert_eq!(report_hit.serialized_reports.len(), 1);
+        let ser = &report_hit.serialized_reports[0];
+        assert_eq!(ser["vulnerabilities"].as_array().unwrap().len(), 1);
+        assert_eq!(ser["warnings"]["unmaintained"].as_array().unwrap().len(), 1);
+
+        // Zero matched advisories in one DB should still emit one empty report
+        let krates_miss = make_krates("clean-crate");
+        let report_miss = Report::generate(&cfg, &db_set, &krates_miss, true);
+        assert_eq!(report_miss.serialized_reports.len(), 1);
+        let ser = &report_miss.serialized_reports[0];
+        assert!(ser["vulnerabilities"].as_array().unwrap().is_empty());
+        assert!(ser["warnings"].as_object().unwrap().is_empty());
     }
 }
