@@ -110,16 +110,8 @@ impl DbSet {
             urls.push(Url::parse(DEFAULT_URL).unwrap());
         }
 
-        // Acquire an exclusive lock, even if we aren't fetching, to prevent
-        // other cargo-deny processes from performing mutations
-        let lock_path = root.join("db.lock");
-        let lock = tame_index::flock::LockOptions::new(&lock_path)
-            .exclusive(false)
-            .lock(|path| {
-                log::info!("waiting on advisory db lock '{path}'");
-                Some(std::time::Duration::from_secs(60))
-            })
-            .context("failed to acquire advisory database lock")?;
+        // Keep the lock for as long as the databases are in use.
+        let lock = acquire_db_lock(&root, fetch)?;
 
         use rayon::prelude::*;
         let mut dbs = Vec::with_capacity(urls.len());
@@ -129,7 +121,7 @@ impl DbSet {
 
         Ok(Self {
             dbs: dbs.into_iter().collect::<Result<Vec<_>, _>>()?,
-            lock: Some(lock),
+            lock,
         })
     }
 
@@ -150,6 +142,57 @@ impl fmt::Debug for DbSet {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("DbSet").field("dbs", &self.dbs).finish()
     }
+}
+
+fn is_readonly_lock_error(err: &tame_index::Error) -> bool {
+    use std::io::ErrorKind;
+    use tame_index::error::LockError;
+    let tame_index::Error::Lock(fl) = err else {
+        return false;
+    };
+    match &fl.source {
+        LockError::Readonly => true,
+        LockError::Open(io) | LockError::Lock(io) => {
+            matches!(
+                io.kind(),
+                ErrorKind::PermissionDenied | ErrorKind::ReadOnlyFilesystem
+            )
+        }
+        _ => false,
+    }
+}
+
+fn acquire_db_lock(
+    root: &Path,
+    fetch: Fetch,
+) -> anyhow::Result<Option<tame_index::flock::FileLock>> {
+    use std::io::ErrorKind;
+    use tame_index::flock::{LockError, LockOptions};
+
+    let lock_path = root.join("db.lock");
+    let wait = |path: &Path| {
+        log::info!("waiting on advisory db lock '{path}'");
+        Some(std::time::Duration::from_secs(60))
+    };
+    match LockOptions::new(&lock_path).exclusive(false).lock(wait) {
+        Err(err) if matches!(fetch, Fetch::Disallow(_)) && is_readonly_lock_error(&err) => {
+            // Another mount may give a writer access to the same lock file.
+            let shared = LockOptions::new(&lock_path).shared().lock(wait);
+            if let Err(tame_index::Error::Lock(lock)) = &shared
+                && let LockError::Open(io) = &lock.source
+                && io.kind() == ErrorKind::NotFound
+            {
+                log::debug!(
+                    "skipping advisory database lock on read-only path '{lock_path}': {err:#}"
+                );
+                return Ok(None);
+            }
+            shared
+        }
+        result => result,
+    }
+    .map(Some)
+    .context("failed to acquire advisory database lock")
 }
 
 /// Convert an advisory url to a directory underneath a specified root
@@ -758,5 +801,74 @@ mod test {
             vr!(["~1"]),
             v!(["1.0.0", "1.2.0", "1.2.3", "1.2.999", "1.3.0", "1.99.999"]),
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn offline_reader_keeps_a_read_only_lock() -> anyhow::Result<()> {
+        use std::fs::{File, Permissions, TryLockError};
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let dir = tempfile::tempdir()?;
+        let root = crate::Path::from_path(dir.path()).expect("UTF-8 temp path");
+        let writer = File::create(root.join("db.lock"))?;
+        writer.set_permissions(Permissions::from_mode(0o444))?;
+
+        let reader =
+            super::acquire_db_lock(root, super::Fetch::Disallow(std::time::Duration::ZERO))?;
+        assert!(
+            matches!(writer.try_lock(), Err(TryLockError::WouldBlock)),
+            "an offline reader must exclude writers"
+        );
+        drop(reader);
+        writer.try_lock()?;
+        Ok(())
+    }
+
+    #[test]
+    fn readonly_lock_error_only_matches_readonly_or_permission_errors() {
+        use std::io::{Error, ErrorKind};
+        use tame_index::error::{FileLockError, LockError};
+
+        let lock_err = |source| {
+            tame_index::Error::Lock(FileLockError {
+                path: "/readonly/db.lock".into(),
+                source,
+            })
+        };
+
+        assert!(super::is_readonly_lock_error(&lock_err(
+            LockError::Readonly
+        )));
+        assert!(super::is_readonly_lock_error(&lock_err(LockError::Open(
+            Error::from(ErrorKind::PermissionDenied)
+        ))));
+        assert!(super::is_readonly_lock_error(&lock_err(LockError::Open(
+            Error::from(ErrorKind::ReadOnlyFilesystem)
+        ))));
+        assert!(super::is_readonly_lock_error(&lock_err(LockError::Lock(
+            Error::from(ErrorKind::PermissionDenied)
+        ))));
+        assert!(super::is_readonly_lock_error(&lock_err(LockError::Lock(
+            Error::from(ErrorKind::ReadOnlyFilesystem)
+        ))));
+
+        // Transient, contention, missing-path, and non-lock errors must still fail.
+        assert!(!super::is_readonly_lock_error(&tame_index::Error::Io(
+            Error::from(ErrorKind::PermissionDenied)
+        )));
+        assert!(!super::is_readonly_lock_error(&lock_err(
+            LockError::Contested
+        )));
+        assert!(!super::is_readonly_lock_error(&lock_err(
+            LockError::TimedOut
+        )));
+        assert!(!super::is_readonly_lock_error(&lock_err(LockError::Nfs)));
+        assert!(!super::is_readonly_lock_error(&lock_err(LockError::Open(
+            Error::from(ErrorKind::NotFound)
+        ))));
+        assert!(!super::is_readonly_lock_error(&lock_err(
+            LockError::CreateDir(Error::from(ErrorKind::PermissionDenied))
+        )));
     }
 }
